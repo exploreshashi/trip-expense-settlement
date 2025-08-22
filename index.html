@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Trip Expense Settlement Tool</title>
+  <style>
+    /* Basic styling for the expense settlement tool */
+    body {
+      font-family: Arial, sans-serif;
+      margin: 0;
+      padding: 0;
+      background: #f7f7f7;
+    }
+
+    h1, h2 {
+      text-align: center;
+    }
+
+    .container {
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+
+    .section {
+      background: #fff;
+      border-radius: 8px;
+      padding: 20px;
+      margin-bottom: 20px;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+    }
+
+    label {
+      display: block;
+      margin-top: 10px;
+    }
+
+    input[type="text"],
+    input[type="number"] {
+      width: 100%;
+      padding: 8px;
+      margin-top: 4px;
+      box-sizing: border-box;
+    }
+
+    select, button {
+      padding: 8px;
+      margin-top: 10px;
+    }
+
+    .participants-list span {
+      display: inline-block;
+      background: #e1f5fe;
+      color: #0277bd;
+      padding: 4px 8px;
+      margin: 4px;
+      border-radius: 4px;
+    }
+
+    .expense-item {
+      background: #fafafa;
+      border: 1px solid #eee;
+      border-radius: 4px;
+      margin-top: 10px;
+      padding: 10px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+    }
+
+    th, td {
+      border: 1px solid #ddd;
+      padding: 8px;
+      text-align: left;
+    }
+
+    th {
+      background: #f0f0f0;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Trip Expense Settlement Tool</h1>
+    <div class="section" id="participantsSection">
+      <h2>Participants</h2>
+      <label for="participantName">Add participant name:</label>
+      <div style="display:flex; gap:8px;">
+        <input type="text" id="participantName" placeholder="Enter name" />
+        <button onclick="addParticipant()">Add</button>
+      </div>
+      <div id="participantsList" class="participants-list"></div>
+    </div>
+
+    <div class="section" id="expensesSection">
+      <h2>Add Expense</h2>
+      <label for="payerSelect">Paid by:</label>
+      <select id="payerSelect"></select>
+      <label for="expenseAmount">Amount:</label>
+      <input type="number" id="expenseAmount" placeholder="0" min="0" step="0.01" />
+
+      <!-- New: description field for each expense -->
+      <label for="expenseDescription">Description:</label>
+      <input type="text" id="expenseDescription" placeholder="What was the expense for? (optional)" />
+      <label for="splitType">Split type:</label>
+      <select id="splitType" onchange="renderCustomSplitInputs()">
+        <option value="equal">Equal</option>
+        <option value="custom">Custom</option>
+      </select>
+      <div id="customSplitContainer" style="display: none;"></div>
+      <button onclick="addExpense()">Add Expense</button>
+      <div id="expenseList"></div>
+      <!-- Container for the tabulated expense details -->
+      <div id="expenseTableContainer" style="margin-top: 15px;"></div>
+    </div>
+
+    <div class="section">
+      <h2>Settlement</h2>
+      <button onclick="calculateSettlements()">Calculate Settlements</button>
+      <div id="settlementOutput"></div>
+    </div>
+  </div>
+
+  <script>
+    // Data structures to store participants and expenses
+    const participants = [];
+    const expenses = [];
+
+    function addParticipant() {
+      const nameInput = document.getElementById('participantName');
+      const name = nameInput.value.trim();
+      if (!name) {
+        alert('Please enter a participant name.');
+        return;
+      }
+      if (participants.includes(name)) {
+        alert('Participant already exists.');
+        return;
+      }
+      participants.push(name);
+      nameInput.value = '';
+      renderParticipants();
+      updatePayerSelect();
+      renderCustomSplitInputs();
+    }
+
+    function renderParticipants() {
+      const listDiv = document.getElementById('participantsList');
+      listDiv.innerHTML = '';
+      participants.forEach((name) => {
+        const span = document.createElement('span');
+        span.textContent = name;
+        listDiv.appendChild(span);
+      });
+    }
+
+    function updatePayerSelect() {
+      const payerSelect = document.getElementById('payerSelect');
+      payerSelect.innerHTML = '';
+      participants.forEach((name) => {
+        const option = document.createElement('option');
+        option.value = name;
+        option.textContent = name;
+        payerSelect.appendChild(option);
+      });
+    }
+
+    function renderCustomSplitInputs() {
+      const splitType = document.getElementById('splitType').value;
+      const container = document.getElementById('customSplitContainer');
+      container.innerHTML = '';
+      if (splitType === 'custom') {
+        container.style.display = 'block';
+        if (participants.length === 0) {
+          const p = document.createElement('p');
+          p.textContent = 'Please add participants first to define custom shares.';
+          container.appendChild(p);
+          return;
+        }
+        participants.forEach((name) => {
+          const div = document.createElement('div');
+          div.style.marginTop = '6px';
+          const label = document.createElement('label');
+          label.textContent = `${name}'s share:`;
+          label.style.display = 'inline-block';
+          label.style.width = '120px';
+          const input = document.createElement('input');
+          input.type = 'number';
+          input.min = '0';
+          input.step = '0.01';
+          input.dataset.participant = name;
+          input.style.width = '100px';
+          div.appendChild(label);
+          div.appendChild(input);
+          container.appendChild(div);
+        });
+      } else {
+        container.style.display = 'none';
+      }
+    }
+
+    function addExpense() {
+      if (participants.length === 0) {
+        alert('Please add at least one participant.');
+        return;
+      }
+      const payer = document.getElementById('payerSelect').value;
+      const amountInput = document.getElementById('expenseAmount');
+      const amount = parseFloat(amountInput.value);
+      // Capture the description for the expense
+      const descriptionInput = document.getElementById('expenseDescription');
+      const description = descriptionInput.value.trim();
+      if (!payer) {
+        alert('Please select who paid the expense.');
+        return;
+      }
+      if (isNaN(amount) || amount <= 0) {
+        alert('Please enter a valid expense amount.');
+        return;
+      }
+      const splitType = document.getElementById('splitType').value;
+      let shares = {};
+      if (splitType === 'equal') {
+        const sharePerPerson = amount / participants.length;
+        participants.forEach((name) => {
+          shares[name] = sharePerPerson;
+        });
+      } else {
+        // Custom split: gather each input value
+        let totalCustomShare = 0;
+        const inputs = document.querySelectorAll('#customSplitContainer input');
+        inputs.forEach((inp) => {
+          const share = parseFloat(inp.value);
+          if (isNaN(share) || share < 0) {
+            shares = null;
+            return;
+          }
+          shares[inp.dataset.participant] = share;
+          totalCustomShare += share;
+        });
+        if (shares === null) {
+          alert('Please enter valid share amounts for all participants.');
+          return;
+        }
+        // Validate that the sum of custom shares equals the expense amount
+        // Use a tolerance because of floating point operations
+        const tolerance = 0.01;
+        if (Math.abs(totalCustomShare - amount) > tolerance) {
+          alert('Sum of custom shares must equal the expense amount.');
+          return;
+        }
+      }
+      // Add expense to the expenses list. Include the optional description
+      expenses.push({ payer, amount, shares, description });
+      amountInput.value = '';
+      // Clear the description field for next entry
+      descriptionInput.value = '';
+      // Reset custom share inputs
+      renderCustomSplitInputs();
+      renderExpenseList();
+    }
+
+    function renderExpenseList() {
+      const listDiv = document.getElementById('expenseList');
+      listDiv.innerHTML = '';
+      expenses.forEach((exp, index) => {
+        const div = document.createElement('div');
+        div.className = 'expense-item';
+        // Include expense description in the textual representation if provided
+        const descText = exp.description ? ` for <em>${exp.description}</em>` : '';
+        div.innerHTML = `<strong>${exp.payer}</strong> paid <strong>${exp.amount.toFixed(2)}</strong>${descText} split as ${Object.keys(exp.shares).map(name => `${name}: ${exp.shares[name].toFixed(2)}`).join(', ')} `;
+        listDiv.appendChild(div);
+      });
+      // Also render a tabulated view of all expenses
+      renderExpenseTable();
+    }
+
+    /**
+     * Render the expenses in a table format. The table will have a column for the payer,
+     * a column for the total amount, and one column for each participant showing
+     * that participant's share of the expense. This makes it easy to see how each
+     * expense was split among the group.
+     */
+    function renderExpenseTable() {
+      const container = document.getElementById('expenseTableContainer');
+      container.innerHTML = '';
+      if (participants.length === 0 || expenses.length === 0) {
+        return;
+      }
+      // Create table and header
+      const table = document.createElement('table');
+      table.style.width = '100%';
+      table.style.borderCollapse = 'collapse';
+      const thead = document.createElement('thead');
+      const headerRow = document.createElement('tr');
+      // Header columns: Description, Payer, Amount
+      const descTh = document.createElement('th');
+      descTh.textContent = 'Description';
+      headerRow.appendChild(descTh);
+      const payerTh = document.createElement('th');
+      payerTh.textContent = 'Payer';
+      headerRow.appendChild(payerTh);
+      const amountTh = document.createElement('th');
+      amountTh.textContent = 'Amount';
+      headerRow.appendChild(amountTh);
+      // Add a header for each participant
+      participants.forEach((name) => {
+        const th = document.createElement('th');
+        th.textContent = name;
+        headerRow.appendChild(th);
+      });
+      thead.appendChild(headerRow);
+      table.appendChild(thead);
+      // Create table body
+      const tbody = document.createElement('tbody');
+      expenses.forEach((exp) => {
+        const row = document.createElement('tr');
+        // Description cell
+        const descCell = document.createElement('td');
+        descCell.textContent = exp.description || '';
+        row.appendChild(descCell);
+        // Payer cell
+        const payerCell = document.createElement('td');
+        payerCell.textContent = exp.payer;
+        row.appendChild(payerCell);
+        // Amount cell
+        const amountCell = document.createElement('td');
+        amountCell.textContent = exp.amount.toFixed(2);
+        row.appendChild(amountCell);
+        // Add share for each participant, defaulting to 0 if not present
+        participants.forEach((name) => {
+          const cell = document.createElement('td');
+          const share = exp.shares[name] || 0;
+          cell.textContent = share.toFixed(2);
+          row.appendChild(cell);
+        });
+        tbody.appendChild(row);
+      });
+      table.appendChild(tbody);
+      container.appendChild(table);
+    }
+
+    function calculateSettlements() {
+      if (participants.length === 0 || expenses.length === 0) {
+        alert('Please add participants and expenses before calculating.');
+        return;
+      }
+      // Initialize balances for each participant
+      const balances = {};
+      participants.forEach((name) => {
+        balances[name] = 0;
+      });
+      // Compute balance as paid - owed for each person
+      expenses.forEach((exp) => {
+        const { payer, amount, shares } = exp;
+        balances[payer] += amount;
+        Object.keys(shares).forEach((name) => {
+          balances[name] -= shares[name];
+        });
+      });
+      // Separate debtors and creditors
+      const debtors = [];
+      const creditors = [];
+      Object.keys(balances).forEach((name) => {
+        const bal = parseFloat(balances[name].toFixed(2));
+        if (bal < 0) {
+          debtors.push({ name, amount: -bal });
+        } else if (bal > 0) {
+          creditors.push({ name, amount: bal });
+        }
+      });
+      // Sort debtors ascending (smallest debts first) and creditors descending (largest credits first)
+      debtors.sort((a, b) => a.amount - b.amount);
+      creditors.sort((a, b) => b.amount - a.amount);
+      const settlements = [];
+      let i = 0;
+      let j = 0;
+      while (i < debtors.length && j < creditors.length) {
+        const debtor = debtors[i];
+        const creditor = creditors[j];
+        const payAmount = Math.min(debtor.amount, creditor.amount);
+        settlements.push({ from: debtor.name, to: creditor.name, amount: payAmount });
+        debtor.amount -= payAmount;
+        creditor.amount -= payAmount;
+        if (debtor.amount <= 0.01) i++;
+        if (creditor.amount <= 0.01) j++;
+      }
+      renderSettlements(settlements);
+    }
+
+    function renderSettlements(settlements) {
+      const outputDiv = document.getElementById('settlementOutput');
+      outputDiv.innerHTML = '';
+      if (settlements.length === 0) {
+        outputDiv.textContent = 'No settlements required – everyone is settled up!';
+        return;
+      }
+      const table = document.createElement('table');
+      const headerRow = document.createElement('tr');
+      ['From', 'To', 'Amount'].forEach((title) => {
+        const th = document.createElement('th');
+        th.textContent = title;
+        headerRow.appendChild(th);
+      });
+      table.appendChild(headerRow);
+      settlements.forEach((settle) => {
+        const row = document.createElement('tr');
+        const fromCell = document.createElement('td');
+        fromCell.textContent = settle.from;
+        const toCell = document.createElement('td');
+        toCell.textContent = settle.to;
+        const amountCell = document.createElement('td');
+        amountCell.textContent = settle.amount.toFixed(2);
+        row.appendChild(fromCell);
+        row.appendChild(toCell);
+        row.appendChild(amountCell);
+        table.appendChild(row);
+      });
+      outputDiv.appendChild(table);
+    }
+  </script>
+</body>
+</html>
